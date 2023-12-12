@@ -1,10 +1,26 @@
-from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.db import models
 from rest_framework_simplejwt.tokens import RefreshToken
 
 
-# Create your models here.
+class CustomUserManager(BaseUserManager):
+    def create_user(self, email, login, password=None, **extra_fields):
+        if not email:
+            raise ValueError('A e-mail field must be set')
+        email = self.normalize_email(email)
+        user = self.model(email=email, login=login, **extra_fields)
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+    def create_superuser(self, email, login, password, **extra_fields):
+        extra_fields.setdefault('admin', True)
+        if password is None:
+            raise ValueError('A password must be set for the superuser')
+        return self.create_user(email, login, password, **extra_fields)
+
+
 class CustomUser(AbstractBaseUser, PermissionsMixin):
     id = models.AutoField(primary_key=True)
     email = models.EmailField(unique=True)
@@ -14,6 +30,8 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
     admin = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = CustomUserManager()
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['username']
