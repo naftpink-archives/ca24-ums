@@ -3,9 +3,10 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import CustomUser
-from .serializers import LoginSerializer
+from .serializers import LoginSerializer, RegisterSerializer
 
 
 # Create your views here.
@@ -54,3 +55,27 @@ class GetUserInfoApiView(APIView):
         else:
             return Response({"message": "Token is not provided"}, status=status.HTTP_401_UNAUTHORIZED)
 
+
+class RegisterAPIView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = RegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        email = serializer.validated_data['email']
+        login = serializer.validated_data['login']
+        password = serializer.validated_data['password']
+
+        if CustomUser.objects.filter(login=login).exists() or CustomUser.objects.filter(email=email).exists():
+            return Response({'detail': 'User with this login or email already exists'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        user = CustomUser.objects.create_user(email=email, login=login, password=password)
+        user.set_password(password)
+        user.save()
+
+        refresh = RefreshToken.for_user(user)
+
+        return Response({'detail': 'User created', 'token': str(refresh.access_token)},
+                        status=status.HTTP_201_CREATED)
