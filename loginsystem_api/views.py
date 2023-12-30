@@ -33,3 +33,24 @@ class LoginAPIView(APIView):
             return Response({'token': user.token}, status=status.HTTP_200_OK)
         else:
             return Response({'detail': 'Invalid credentials'}, status=status.HTTP_401_UNAUTHORIZED)
+
+
+class GetUserInfoApiView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        if request.headers['Authorization']:
+            token = request.headers['Authorization']
+            # print(request.headers)
+            try:
+                user = CustomUser.objects.filter(JWT_token=token).first()
+                return Response({"id": user.id, "username": user.username, "email": user.email, "balance": user.balance,
+                                 "admin": user.admin},
+                                status=status.HTTP_200_OK)
+            except AttributeError as e:
+                # print(token)
+                # print(e)
+                return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
+        else:
+            return Response({"message": "Token is not provided"}, status=status.HTTP_401_UNAUTHORIZED)
+
