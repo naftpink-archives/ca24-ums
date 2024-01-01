@@ -20,6 +20,13 @@ class CustomUserManager(BaseUserManager):
             raise ValueError('A password must be set for the superuser')
         return self.create_user(email, login, password, **extra_fields)
 
+    def create_system(self, email, login, password, **extra_fields):
+        extra_fields.setdefault('admin', True)
+        extra_fields.setdefault('system', True)
+        if password is None:
+            raise ValueError('A password must be set for the system')
+        return self.create_user(email, login, password, **extra_fields)
+
 
 class CustomUser(AbstractBaseUser, PermissionsMixin):
     id = models.AutoField(primary_key=True)
@@ -28,6 +35,7 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
     token = models.TextField(blank=True, null=True)
     balance = models.FloatField(default=0)
     admin = models.BooleanField(default=False)
+    system = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

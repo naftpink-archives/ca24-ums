@@ -40,7 +40,7 @@ class GetUserInfoApiView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        if request.headers['Authorization']:
+        if request.headers.get('Authorization'):
             token = request.headers['Authorization']
             # print(request.headers)
             try:
@@ -51,6 +51,31 @@ class GetUserInfoApiView(APIView):
             except AttributeError as e:
                 # print(token)
                 # print(e)
+                return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
+        else:
+            return Response({"message": "Token is not provided"}, status=status.HTTP_401_UNAUTHORIZED)
+
+
+class RemoveBalanceSystemApiView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        if request.data.get('Authorization') and request.data.get('SYSTEM_TOKEN'):
+            token = request.data['Authorization']
+            systemtoken = request.data['SYSTEM_TOKEN']
+            sysuser = CustomUser.objects.filter(token=systemtoken).first()
+            if sysuser is None:
+                return Response({"message": "System token is not valid"}, status=status.HTTP_401_UNAUTHORIZED)
+            if sysuser.system is False:
+                return Response({"message": "Provided token does not belong to system"},
+                                status=status.HTTP_401_UNAUTHORIZED)
+            # print(request.headers)
+            try:
+                user = CustomUser.objects.filter(token=token).first()
+                return Response({"id": user.id, "username": user.username, "email": user.email, "balance": user.balance,
+                                 "admin": user.admin},
+                                status=status.HTTP_200_OK)
+            except AttributeError as e:
                 return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
         else:
             return Response({"message": "Token is not provided"}, status=status.HTTP_401_UNAUTHORIZED)
