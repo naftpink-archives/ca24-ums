@@ -26,7 +26,7 @@ class LoginAPIView(APIView):
         print(request.data)
         try:
             print(request.data)
-            user = CustomUser.objects.get(login=serializer.validated_data['login'])
+            user = CustomUser.objects.get(username=serializer.validated_data['username'])
         except CustomUser.DoesNotExist:
             return Response({'message': 'User does not exist!'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -44,7 +44,7 @@ class GetUserInfoApiView(APIView):
             token = request.headers['Authorization']
             # print(request.headers)
             try:
-                user = CustomUser.objects.filter(JWT_token=token).first()
+                user = CustomUser.objects.filter(token=token).first()
                 return Response({"id": user.id, "username": user.username, "email": user.email, "balance": user.balance,
                                  "admin": user.admin},
                                 status=status.HTTP_200_OK)
@@ -89,14 +89,14 @@ class RegisterAPIView(APIView):
         serializer.is_valid(raise_exception=True)
 
         email = serializer.validated_data['email']
-        login = serializer.validated_data['login']
+        username = serializer.validated_data['username']
         password = serializer.validated_data['password']
 
-        if CustomUser.objects.filter(login=login).exists() or CustomUser.objects.filter(email=email).exists():
+        if CustomUser.objects.filter(username=username).exists() or CustomUser.objects.filter(email=email).exists():
             return Response({'detail': 'User with this login or email already exists'},
                             status=status.HTTP_400_BAD_REQUEST)
 
-        user = CustomUser.objects.create_user(email=email, login=login, password=password)
+        user = CustomUser.objects.create_user(email=email, username=username, password=password)
         user.set_password(password)
         user.save()
 

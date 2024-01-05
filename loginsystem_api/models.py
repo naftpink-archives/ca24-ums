@@ -5,27 +5,27 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 
 class CustomUserManager(BaseUserManager):
-    def create_user(self, email, login, password=None, **extra_fields):
+    def create_user(self, email, username, password=None, **extra_fields):
         if not email:
             raise ValueError('A e-mail field must be set')
         email = self.normalize_email(email)
-        user = self.model(email=email, login=login, **extra_fields)
+        user = self.model(email=email, username=username, **extra_fields)
         user.set_password(password)
         user.save(using=self._db)
         return user
 
-    def create_superuser(self, email, login, password, **extra_fields):
+    def create_superuser(self, email, username, password, **extra_fields):
         extra_fields.setdefault('admin', True)
         if password is None:
             raise ValueError('A password must be set for the superuser')
-        return self.create_user(email, login, password, **extra_fields)
+        return self.create_user(email, username, password, **extra_fields)
 
-    def create_system(self, email, login, password, **extra_fields):
+    def create_system(self, email, username, password, **extra_fields):
         extra_fields.setdefault('admin', True)
         extra_fields.setdefault('system', True)
         if password is None:
             raise ValueError('A password must be set for the system')
-        return self.create_user(email, login, password, **extra_fields)
+        return self.create_user(email, username, password, **extra_fields)
 
 
 class CustomUser(AbstractBaseUser, PermissionsMixin):

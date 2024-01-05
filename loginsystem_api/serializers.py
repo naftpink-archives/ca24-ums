@@ -4,7 +4,7 @@ from .models import CustomUser
 
 
 class LoginSerializer(serializers.Serializer):
-    login = serializers.CharField()
+    username = serializers.CharField()
     password = serializers.CharField(write_only=True)
 
 
