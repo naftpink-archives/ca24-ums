@@ -129,3 +129,10 @@ class RegisterAPIView(APIView):
 
         return Response({'detail': 'User created', 'token': str(refresh.access_token)},
                         status=status.HTTP_201_CREATED)
+
+
+class HelloApiView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response({'message': 'hello!'}, status=status.HTTP_200_OK)
