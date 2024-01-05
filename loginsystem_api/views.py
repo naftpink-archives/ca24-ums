@@ -56,6 +56,31 @@ class GetUserInfoApiView(APIView):
             return Response({"message": "Token is not provided"}, status=status.HTTP_401_UNAUTHORIZED)
 
 
+class GetOtherUserInfoApiView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        if request.headers.get('Authorization') and request.body.get('username'):
+            token = request.headers['Authorization']
+            username = request.body['username']
+            # print(request.headers)
+            try:
+                user_admin = CustomUser.objects.filter(token=token).first()
+                user = CustomUser.objects.filter(username=username).first()
+                if user_admin.admin:
+                    return Response({"id": user.id, "username": user.username, "email": user.email,
+                                     "balance": user.balance, "admin": user.admin},
+                                    status=status.HTTP_200_OK)
+                else:
+                    return Response({"message": "Insufficient permissions"}, status=status.HTTP_401_UNAUTHORIZED)
+            except AttributeError as e:
+                # print(token)
+                # print(e)
+                return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
+        else:
+            return Response({"message": "Invalid data"}, status=status.HTTP_401_UNAUTHORIZED)
+
+
 class RemoveBalanceSystemApiView(APIView):
     permission_classes = [AllowAny]
 
