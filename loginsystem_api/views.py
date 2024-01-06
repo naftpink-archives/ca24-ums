@@ -23,13 +23,15 @@ class LoginAPIView(APIView):
         print(request.data)
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+
         print(request.data)
         try:
             print(request.data)
             user = CustomUser.objects.get(username=serializer.validated_data['username'])
         except CustomUser.DoesNotExist:
             return Response({'message': 'User does not exist!'}, status=status.HTTP_404_NOT_FOUND)
-
+        if user.system:
+            return Response({'message': 'User does not exist!'}, status=status.HTTP_401_UNAUTHORIZED)
         if user.check_password(str(serializer.validated_data['password'])):
             return Response({'token': user.token}, status=status.HTTP_200_OK)
         else:
