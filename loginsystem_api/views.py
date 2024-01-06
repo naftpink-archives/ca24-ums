@@ -1,11 +1,12 @@
 from rest_framework import status
+from rest_framework.parsers import JSONParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import CustomUser
-from .serializers import LoginSerializer, RegisterSerializer
+from .serializers import LoginSerializer, RegisterSerializer, BalanceSerializer
 
 
 # Create your views here.
@@ -82,13 +83,15 @@ class GetOtherUserInfoApiView(APIView):
 
 class RemoveBalanceSystemApiView(APIView):
     permission_classes = [AllowAny]
+    parser_classes = [JSONParser]
 
     def post(self, request):
-        if request.data.get('Authorization') and request.data.get('SYSTEM_TOKEN') and request.body.get('MONEY'):
-            token = request.data['Authorization']
-            systemtoken = request.data['SYSTEM_TOKEN']
+        serializer = BalanceSerializer(data=request.data)
+        if request.headers.get('Authorization') and serializer.is_valid():
+            token = request.headers['Authorization']
+            systemtoken = serializer.validated_data['SYSTEM_TOKEN']
             sysuser = CustomUser.objects.filter(token=systemtoken).first()
-            money = int(request.data['MONEY'])
+            money = serializer.validated_data['MONEY']
             if sysuser is None:
                 return Response({"message": "System token is not valid"}, status=status.HTTP_401_UNAUTHORIZED)
             if sysuser.system is False:
@@ -97,12 +100,46 @@ class RemoveBalanceSystemApiView(APIView):
             # print(request.headers)
             try:
                 user = CustomUser.objects.filter(token=token).first()
-                newbalance = user.balance-money
-                if newbalance < 0:
+                newbalance = user.balance - money
+                if newbalance >= 0:
+                    user.balance = newbalance
+                    user.save()
+                    return Response({"message": "Successfully removed balance"}, status=status.HTTP_200_OK)
+                else:
                     return Response({"message": "User balance cannot be negative!"}, status=status.HTTP_400_BAD_REQUEST)
+            except AttributeError as e:
+                return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
+        else:
+            print(request.headers["Authorization"])
+            print(serializer.validated_data)
+            return Response({"message": "Token is not provided"}, status=status.HTTP_401_UNAUTHORIZED)
+
+
+class AddBalanceSystemApiView(APIView):
+    permission_classes = [AllowAny]
+    parser_classes = [JSONParser]
+
+    def post(self, request):
+        serializer = BalanceSerializer(data=request.data)
+        if request.headers.get('Authorization') and serializer.is_valid():
+            token = request.headers['Authorization']
+            systemtoken = serializer.validated_data['SYSTEM_TOKEN']
+            sysuser = CustomUser.objects.filter(token=systemtoken).first()
+            money = serializer.validated_data['MONEY']
+            if sysuser is None:
+                return Response({"message": "System token is not valid"}, status=status.HTTP_401_UNAUTHORIZED)
+            if sysuser.system is False:
+                return Response({"message": "Provided token does not belong to system"},
+                                status=status.HTTP_401_UNAUTHORIZED)
+            # print(request.headers)
+            try:
+                user = CustomUser.objects.filter(token=token).first()
+                if user.balance == 0:
+                    return Response({"message": "You can't play without balance!"}, status=status.HTTP_400_BAD_REQUEST)
+                newbalance = user.balance + money
                 user.balance = newbalance
                 user.save()
-                return Response({"message": "Successfully removed balance"}, status=status.HTTP_200_OK)
+                return Response({"message": "Successfully added balance"}, status=status.HTTP_200_OK)
             except AttributeError as e:
                 return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
         else:

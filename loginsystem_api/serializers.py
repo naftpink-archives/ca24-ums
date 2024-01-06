@@ -8,6 +8,11 @@ class LoginSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True)
 
 
+class BalanceSerializer(serializers.Serializer):
+    MONEY = serializers.IntegerField()
+    SYSTEM_TOKEN = serializers.CharField()
+
+
 class RegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = CustomUser
