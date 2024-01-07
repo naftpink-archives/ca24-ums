@@ -17,6 +17,11 @@ Including another URLconf
 # from django.contrib import admin
 from django.urls import path, include
 
+from aneta24_loginsystem.views import NotFoundApiView
+
+handler404 = NotFoundApiView.as_view()
+
+
 urlpatterns = [
     #    path('admin/', admin.site.urls),
     path('', include('loginsystem_api.urls'))
