@@ -22,8 +22,13 @@ class UpdateUserAdminSerializer(serializers.Serializer):
 
 
 class BalanceSerializer(serializers.Serializer):
-    MONEY = serializers.IntegerField()
+    MONEY = serializers.FloatField()
     SYSTEM_TOKEN = serializers.CharField()
+
+
+class BalanceAdminSerializer(serializers.Serializer):
+    balance = serializers.FloatField()
+    username = serializers.CharField(min_length=2, max_length=10)
 
 
 class RegisterSerializer(serializers.ModelSerializer):

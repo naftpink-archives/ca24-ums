@@ -9,7 +9,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import CustomUser, Ban
 from .serializers import LoginSerializer, RegisterSerializer, BalanceSerializer, UpdateUserSerializer, \
-    UpdateUserAdminSerializer, BanSerializer
+    UpdateUserAdminSerializer, BanSerializer, BalanceAdminSerializer
 
 
 class HelloApiView(APIView):
@@ -127,6 +127,35 @@ class OtherUserInfoApiView(BaseUserInfoAPIView):
         if user is None:
             return Response({"message": "User doesn't exist"}, status=status.HTTP_404_NOT_FOUND)
         return Response(self.get_user_data(user))
+
+
+class ManageBalanceView(BaseUserInfoAPIView):
+    permission_classes = [AllowAny]
+    parser_classes = [JSONParser]
+
+    def post(self, request):
+        serializer = BalanceAdminSerializer(data=request.data)
+        if serializer.is_valid():
+            token = request.token
+            try:
+                username = serializer.validated_data['username']
+                balance = serializer.validated_data['balance']
+                user_admin = CustomUser.objects.filter(token=token).first()
+                if user_admin is None:
+                    return Response({"message": "User not found"}, status=status.HTTP_404_NOT_FOUND)
+                if user_admin.admin is False and user_admin.system is False:
+                    return Response({"message": "You don't have permissions!"}, status=status.HTTP_401_UNAUTHORIZED)
+                target_user = CustomUser.objects.filter(username=username).first()
+                if target_user is None:
+                    return Response({"message": "User doesn't exist"}, status=status.HTTP_401_UNAUTHORIZED)
+                target_user.balance = balance
+                target_user.save()
+                return Response({"message": "Successfully updated balance", "user": self.get_user_data(target_user)}, status=status.HTTP_200_OK)
+            except AttributeError as e:
+                return Response({"message": "Invalid token!"}, status=status.HTTP_401_UNAUTHORIZED)
+        else:
+            print(serializer.errors)
+            return Response({"message": "Invalid data"}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class RemoveBalanceSystemApiView(APIView):
