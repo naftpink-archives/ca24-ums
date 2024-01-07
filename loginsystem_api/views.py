@@ -8,9 +8,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import CustomUser
+from .models import CustomUser, Ban
 from .serializers import LoginSerializer, RegisterSerializer, BalanceSerializer, UpdateUserSerializer, \
-    UpdateUserAdminSerializer
+    UpdateUserAdminSerializer, BanSerializer
 
 
 # Create your views here.
@@ -208,7 +208,8 @@ class UpdateUserApiView(APIView):
             username = serializer.validated_data['username']
             try:
                 user = CustomUser.objects.filter(token=token).first()
-                if user.username != username and CustomUser.objects.filter(username=username).exists() or user.email != email and CustomUser.objects.filter(
+                if user.username != username and CustomUser.objects.filter(
+                        username=username).exists() or user.email != email and CustomUser.objects.filter(
                         email=email).exists():
                     return Response({'message': 'User with this login or email already exists'},
                                     status=status.HTTP_400_BAD_REQUEST)
@@ -217,8 +218,10 @@ class UpdateUserApiView(APIView):
                 user.email = email
                 user.username = username
                 user.save()
-                return Response({'message': 'User updated successfully', 'new_info': {"id": user.id, "username": user.username, "email": user.email, "balance": user.balance,
-                                 "admin": user.admin}},
+                return Response({'message': 'User updated successfully',
+                                 'new_info': {"id": user.id, "username": user.username, "email": user.email,
+                                              "balance": user.balance,
+                                              "admin": user.admin}},
                                 status=status.HTTP_200_OK)
             except AttributeError as e:
                 return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
@@ -246,7 +249,7 @@ class UpdateUserAdminApiView(APIView):
                 user = CustomUser.objects.filter(username=username).first()
                 if user.username != new_username and CustomUser.objects.filter(
                         username=new_username).exists() or user.email != email and CustomUser.objects.filter(
-                        email=email).exists():
+                    email=email).exists():
                     return Response({'message': 'User with this login or email already exists'},
                                     status=status.HTTP_400_BAD_REQUEST)
                 user.email = email
@@ -263,3 +266,43 @@ class UpdateUserAdminApiView(APIView):
                 return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
         else:
             return Response({"message": "Invalid data"}, status=status.HTTP_401_UNAUTHORIZED)
+
+
+class BanUserApiView(APIView):
+    permission_classes = [AllowAny]
+    parser_classes = [JSONParser]
+
+    def get(self, request):
+        token = request.headers.get('Authorization')
+        if token is None:
+            return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
+        try:
+            user = CustomUser.objects.filter(token=token).first()
+            ban = Ban.objects.filter(user=user).first()
+            banned_by = CustomUser.objects.filter(username=ban.banned_by).first()
+            return Response({'banned_by': banned_by.username, 'reason': ban.reason, 'expires': ban.expires,
+                             'created_at': ban.created_at, 'updated_at': ban.updated_at}, status=status.HTTP_200_OK)
+        except CustomUser.DoesNotExist:
+            return Response({"message": "User doesn't exist!"}, status=status.HTTP_404_NOT_FOUND)
+        except Ban.DoesNotExist:
+            return Response({"message": "User is not banned!"}, status=status.HTTP_404_NOT_FOUND)
+
+    def post(self, request):
+        token = request.headers.get('Authorization')
+        if token is None:
+            return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
+        serializer = BanSerializer(data=request.data)
+        if serializer.is_valid() is False:
+            return Response({"message": serializer.errors}, status=status.HTTP_400_BAD_REQUEST)
+        reason = serializer.validated_data.get('reason')
+        username = serializer.validated_data.get('username')
+        expires = serializer.validated_data.get('expires')
+        try:
+            admin_user = CustomUser.objects.get(token=token).first()
+            if admin_user.admin is False and admin_user.system is False:
+                return Response({"message": "You don't have permissions to ban!"}, status=status.HTTP_404_NOT_FOUND)
+            user = CustomUser.objects.get(username=username).first()
+            Ban.objects.create_ban(admin=admin_user, user=user, reason=reason, expires=expires)
+            return Response({"message": "User has been banned!"}, status=status.HTTP_200_OK)
+        except CustomUser.DoesNotExist:
+            return Response({"message": "User doesn't exist!"}, status=status.HTTP_404_NOT_FOUND)

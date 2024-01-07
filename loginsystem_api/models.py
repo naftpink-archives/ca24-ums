@@ -39,7 +39,6 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     last_login = models.DateTimeField(null=True, blank=True)
-    banned = models.BooleanField(default=False)
 
     objects = CustomUserManager()
 
@@ -50,3 +49,22 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
         if not self.token:
             self.token = str(RefreshToken.for_user(self).access_token)
         super().save()
+
+
+class BanManager(models.Manager):
+    def create_ban(self, user, banned_by, expires, reason):
+        ban = self.model(user=user, banned_by=banned_by, expires=expires, reason=reason)
+        ban.save(using=self._db)
+        return ban
+
+
+class Ban(models.Model):
+    id = models.AutoField(primary_key=True)
+    user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='banned_user')
+    banned_by = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='banned_by')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    expires = models.DateTimeField(null=True, blank=True)
+    reason = models.CharField(max_length=30)
+
+    objects = BanManager()

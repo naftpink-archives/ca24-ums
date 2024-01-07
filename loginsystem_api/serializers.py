@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import CustomUser
+from .models import CustomUser, Ban
 
 
 class LoginSerializer(serializers.Serializer):
@@ -32,3 +32,9 @@ class RegisterSerializer(serializers.ModelSerializer):
         model = CustomUser
         fields = ['email', 'username', 'password']
         extra_kwargs = {'password': {'write_only': True}}
+
+
+class BanSerializer(serializers.ModelSerializer):
+    username = serializers.CharField()
+    reason = serializers.CharField()
+    expires = serializers.DateTimeField(required=False)
