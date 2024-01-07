@@ -1,3 +1,4 @@
+from django.db.models.functions import datetime
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.parsers import JSONParser
@@ -70,6 +71,8 @@ class BaseUserInfoAPIView(APIView):
     permission_classes = [AllowAny]
 
     def get_user_data(self, user):
+        created = user.created_at
+        updated = user.updated_at
         return {
             "id": user.id,
             "username": user.username,
@@ -77,6 +80,12 @@ class BaseUserInfoAPIView(APIView):
             "balance": user.balance,
             "admin": user.admin,
             "system": user.system,
+            "created_at": datetime.datetime(year=created.year, month=created.month, day=created.day, hour=created.hour,
+                                            second=created.second, microsecond=created.microsecond,
+                                            tzinfo=created.tzinfo).timestamp(),
+            "updated_at": datetime.datetime(year=updated.year, month=updated.month, day=updated.day, hour=updated.hour,
+                                            second=updated.second, microsecond=updated.microsecond,
+                                            tzinfo=updated.tzinfo).timestamp(),
         }
 
 
