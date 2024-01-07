@@ -4,19 +4,19 @@ from .models import CustomUser, Ban
 
 
 class LoginSerializer(serializers.Serializer):
-    username = serializers.CharField()
+    username = serializers.CharField(min_length=2, max_length=10)
     password = serializers.CharField(write_only=True)
 
 
 class UpdateUserSerializer(serializers.Serializer):
-    username = serializers.CharField()
+    username = serializers.CharField(max_length=10)
     email = serializers.EmailField()
 
 
 class UpdateUserAdminSerializer(serializers.Serializer):
     email = serializers.EmailField()
-    username = serializers.CharField()
-    new_username = serializers.CharField()
+    username = serializers.CharField(min_length=2, max_length=10)
+    new_username = serializers.CharField(min_length=2, max_length=10)
     password = serializers.CharField(write_only=True)
     balance = serializers.FloatField()
     admin = serializers.BooleanField()
@@ -35,6 +35,6 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 
 class BanSerializer(serializers.ModelSerializer):
-    username = serializers.CharField()
+    username = serializers.CharField(min_length=2, max_length=10)
     reason = serializers.CharField()
     expires = serializers.DateTimeField(required=False)

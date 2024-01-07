@@ -50,7 +50,8 @@ class RegisterAPIView(APIView):
             email = serializer.validated_data['email']
             username = serializer.validated_data['username']
             password = serializer.validated_data['password']
-
+            if len(username) < 2:
+                return Response({'message': 'Username is too short!'}, status=status.HTTP_400_BAD_REQUEST)
             if CustomUser.objects.filter(username=username).exists() or CustomUser.objects.filter(email=email).exists():
                 return Response({'message': 'User with this login or email already exists'},
                                 status=status.HTTP_400_BAD_REQUEST)

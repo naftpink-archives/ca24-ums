@@ -31,7 +31,7 @@ class CustomUserManager(BaseUserManager):
 class CustomUser(AbstractBaseUser, PermissionsMixin):
     id = models.AutoField(primary_key=True)
     email = models.EmailField(unique=True)
-    username = models.CharField(max_length=16, unique=True)
+    username = models.CharField(max_length=10, unique=True)
     token = models.TextField(blank=True, null=True)
     balance = models.FloatField(default=0)
     admin = models.BooleanField(default=False)
