@@ -16,8 +16,7 @@ class UpdateUserSerializer(serializers.Serializer):
 class UpdateUserAdminSerializer(serializers.Serializer):
     email = serializers.EmailField()
     username = serializers.CharField(min_length=2, max_length=10)
-    new_username = serializers.CharField(min_length=2, max_length=10)
-    password = serializers.CharField(write_only=True)
+    old_username = serializers.CharField(min_length=2, max_length=10)
     balance = serializers.FloatField()
     admin = serializers.BooleanField()
 

@@ -58,6 +58,7 @@ class RegisterAPIView(APIView):
 
             user = CustomUser.objects.create_user(email=email, username=username, password=password)
             user.set_password(password)
+            user.balance = 10.5
             user.save()
 
             refresh = RefreshToken.for_user(user)
@@ -250,21 +251,22 @@ class UpdateUserAdminApiView(APIView):
     parser_classes = [JSONParser]
 
     def put(self, request):
+        return Response({"message": "Update is disabled"}, status=status.HTTP_200_OK)
         serializer = UpdateUserAdminSerializer(data=request.data)
         if serializer.is_valid():
             token = request.token
             email = serializer.validated_data['email']
             username = serializer.validated_data['username']
-            new_username = serializer.validated_data['new_username']
+            old_username = serializer.validated_data['old_username']
             balance = serializer.validated_data['balance']
             admin = serializer.validated_data['admin']
             try:
                 user_admin = CustomUser.objects.filter(token=token).first()
                 if user_admin.admin is False and user_admin.system is False:
                     return Response({"message": "You don't have permission!"}, status=status.HTTP_401_UNAUTHORIZED)
-                user = CustomUser.objects.filter(username=username).first()
-                if (user.username != new_username and CustomUser.objects.filter(
-                        username=new_username).exists() or user.email != email and
+                user = CustomUser.objects.filter(username=old_username).first()
+                if (user.username != username and CustomUser.objects.filter(
+                        username=username).exists() or user.email != email and
                         CustomUser.objects.filter(email=email).exists()):
                     return Response({'message': 'User with this login or email already exists'},
                                     status=status.HTTP_400_BAD_REQUEST)
@@ -273,10 +275,7 @@ class UpdateUserAdminApiView(APIView):
                 user.balance = balance
                 user.admin = admin
                 user.save()
-                return Response({'message': 'User updated successfully',
-                                 'new_info': {"id": user.id, "username": user.username, "email": user.email,
-                                              "balance": user.balance,
-                                              "admin": user.admin}},
+                return Response({'message': 'User updated successfully'},
                                 status=status.HTTP_200_OK)
             except AttributeError as e:
                 return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
