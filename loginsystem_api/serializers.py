@@ -8,6 +8,20 @@ class LoginSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True)
 
 
+class UpdateUserSerializer(serializers.Serializer):
+    username = serializers.CharField()
+    email = serializers.EmailField()
+
+
+class UpdateUserAdminSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    username = serializers.CharField()
+    new_username = serializers.CharField()
+    password = serializers.CharField(write_only=True)
+    balance = serializers.FloatField()
+    admin = serializers.BooleanField()
+
+
 class BalanceSerializer(serializers.Serializer):
     MONEY = serializers.IntegerField()
     SYSTEM_TOKEN = serializers.CharField()

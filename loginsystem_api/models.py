@@ -7,7 +7,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 class CustomUserManager(BaseUserManager):
     def create_user(self, email, username, password=None, **extra_fields):
         if not email:
-            raise ValueError('A e-mail field must be set')
+            raise ValueError('An e-mail field must be set')
         email = self.normalize_email(email)
         user = self.model(email=email, username=username, **extra_fields)
         user.set_password(password)
@@ -38,6 +38,8 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
     system = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    last_login = models.DateTimeField(null=True, blank=True)
+    banned = models.BooleanField(default=False)
 
     objects = CustomUserManager()
 

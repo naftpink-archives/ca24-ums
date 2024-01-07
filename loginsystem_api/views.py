@@ -1,3 +1,6 @@
+import json
+
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.parsers import JSONParser
 from rest_framework.permissions import AllowAny
@@ -6,10 +9,18 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import CustomUser
-from .serializers import LoginSerializer, RegisterSerializer, BalanceSerializer
+from .serializers import LoginSerializer, RegisterSerializer, BalanceSerializer, UpdateUserSerializer, \
+    UpdateUserAdminSerializer
 
 
 # Create your views here.
+class HelloApiView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response({'message': 'hello!'}, status=status.HTTP_200_OK)
+
+
 class LoginAPIView(APIView):
     permission_classes = [AllowAny]
 
@@ -20,22 +31,45 @@ class LoginAPIView(APIView):
         return Response({'message': 'Method not allowed!'}, status=status.HTTP_405_METHOD_NOT_ALLOWED)
 
     def post(self, request):
-        print(request.data)
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
-        print(request.data)
         try:
-            print(request.data)
             user = CustomUser.objects.get(username=serializer.validated_data['username'])
         except CustomUser.DoesNotExist:
             return Response({'message': 'User does not exist!'}, status=status.HTTP_404_NOT_FOUND)
         if user.system:
             return Response({'message': 'User does not exist!'}, status=status.HTTP_401_UNAUTHORIZED)
         if user.check_password(str(serializer.validated_data['password'])):
+            user.last_login = timezone.now()
+            user.save()
             return Response({'token': user.token}, status=status.HTTP_200_OK)
         else:
             return Response({'detail': 'Invalid credentials'}, status=status.HTTP_401_UNAUTHORIZED)
+
+
+class RegisterAPIView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = RegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        email = serializer.validated_data['email']
+        username = serializer.validated_data['username']
+        password = serializer.validated_data['password']
+
+        if CustomUser.objects.filter(username=username).exists() or CustomUser.objects.filter(email=email).exists():
+            return Response({'message': 'User with this login or email already exists'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        user = CustomUser.objects.create_user(email=email, username=username, password=password)
+        user.set_password(password)
+        user.save()
+
+        refresh = RefreshToken.for_user(user)
+
+        return Response({'message': 'User created', 'token': str(refresh.access_token)},
+                        status=status.HTTP_201_CREATED)
 
 
 class GetUserInfoApiView(APIView):
@@ -44,43 +78,15 @@ class GetUserInfoApiView(APIView):
     def get(self, request):
         if request.headers.get('Authorization'):
             token = request.headers['Authorization']
-            # print(request.headers)
             try:
                 user = CustomUser.objects.filter(token=token).first()
                 return Response({"id": user.id, "username": user.username, "email": user.email, "balance": user.balance,
                                  "admin": user.admin},
                                 status=status.HTTP_200_OK)
             except AttributeError as e:
-                # print(token)
-                # print(e)
                 return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
         else:
             return Response({"message": "Token is not provided"}, status=status.HTTP_401_UNAUTHORIZED)
-
-
-class GetOtherUserInfoApiView(APIView):
-    permission_classes = [AllowAny]
-
-    def post(self, request):
-        if request.headers.get('Authorization') and request.body.get('username'):
-            token = request.headers['Authorization']
-            username = request.body['username']
-            # print(request.headers)
-            try:
-                user_admin = CustomUser.objects.filter(token=token).first()
-                user = CustomUser.objects.filter(username=username).first()
-                if user_admin.admin:
-                    return Response({"id": user.id, "username": user.username, "email": user.email,
-                                     "balance": user.balance, "admin": user.admin},
-                                    status=status.HTTP_200_OK)
-                else:
-                    return Response({"message": "Insufficient permissions"}, status=status.HTTP_401_UNAUTHORIZED)
-            except AttributeError as e:
-                # print(token)
-                # print(e)
-                return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
-        else:
-            return Response({"message": "Invalid data"}, status=status.HTTP_401_UNAUTHORIZED)
 
 
 class RemoveBalanceSystemApiView(APIView):
@@ -99,7 +105,6 @@ class RemoveBalanceSystemApiView(APIView):
             if sysuser.system is False:
                 return Response({"message": "Provided token does not belong to system"},
                                 status=status.HTTP_401_UNAUTHORIZED)
-            # print(request.headers)
             try:
                 user = CustomUser.objects.filter(token=token).first()
                 newbalance = user.balance - money
@@ -112,8 +117,6 @@ class RemoveBalanceSystemApiView(APIView):
             except AttributeError as e:
                 return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
         else:
-            print(request.headers["Authorization"])
-            print(serializer.validated_data)
             return Response({"message": "Token is not provided"}, status=status.HTTP_401_UNAUTHORIZED)
 
 
@@ -133,7 +136,6 @@ class AddBalanceSystemApiView(APIView):
             if sysuser.system is False:
                 return Response({"message": "Provided token does not belong to system"},
                                 status=status.HTTP_401_UNAUTHORIZED)
-            # print(request.headers)
             try:
                 user = CustomUser.objects.filter(token=token).first()
                 if user.balance == 0:
@@ -148,33 +150,116 @@ class AddBalanceSystemApiView(APIView):
             return Response({"message": "Token is not provided"}, status=status.HTTP_401_UNAUTHORIZED)
 
 
-class RegisterAPIView(APIView):
+class GetOtherUserInfoApiView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        serializer = RegisterSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-
-        email = serializer.validated_data['email']
-        username = serializer.validated_data['username']
-        password = serializer.validated_data['password']
-
-        if CustomUser.objects.filter(username=username).exists() or CustomUser.objects.filter(email=email).exists():
-            return Response({'detail': 'User with this login or email already exists'},
-                            status=status.HTTP_400_BAD_REQUEST)
-
-        user = CustomUser.objects.create_user(email=email, username=username, password=password)
-        user.set_password(password)
-        user.save()
-
-        refresh = RefreshToken.for_user(user)
-
-        return Response({'detail': 'User created', 'token': str(refresh.access_token)},
-                        status=status.HTTP_201_CREATED)
+        if request.headers.get('Authorization') and request.body.get('username'):
+            token = request.headers['Authorization']
+            username = request.body['username']
+            try:
+                user_admin = CustomUser.objects.filter(token=token).first()
+                user = CustomUser.objects.filter(username=username).first()
+                if user_admin.admin:
+                    return Response({"id": user.id, "username": user.username, "email": user.email,
+                                     "balance": user.balance, "admin": user.admin},
+                                    status=status.HTTP_200_OK)
+                else:
+                    return Response({"message": "Insufficient permissions"}, status=status.HTTP_401_UNAUTHORIZED)
+            except AttributeError as e:
+                return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
+        else:
+            return Response({"message": "Invalid data"}, status=status.HTTP_401_UNAUTHORIZED)
 
 
-class HelloApiView(APIView):
+class ChangePasswordApiView(APIView):
     permission_classes = [AllowAny]
+    parser_classes = [JSONParser]
 
-    def get(self, request):
-        return Response({'message': 'hello!'}, status=status.HTTP_200_OK)
+    def put(self, request):
+        serializer = UpdateUserSerializer(data=request.data)
+        if request.headers.get('Authorization') and serializer.is_valid():
+            token = request.headers['Authorization']
+            try:
+                user = CustomUser.objects.filter(token=token).first()
+                password = serializer.validated_data['password']
+                if user.check_password(password) is False:
+                    user.set_password(password)
+                    refresh = RefreshToken.for_user(user)
+                    user.token = str(refresh.access_token)
+                user.save()
+                return Response({'message': 'Password changed successfully', 'token': user.token},
+                                status=status.HTTP_200_OK)
+            except AttributeError as e:
+                return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
+        else:
+            return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
+
+
+class UpdateUserApiView(APIView):
+    permission_classes = [AllowAny]
+    parser_classes = [JSONParser]
+
+    def put(self, request):
+        serializer = UpdateUserSerializer(data=request.data)
+        if request.headers.get('Authorization') and serializer.is_valid():
+            token = request.headers['Authorization']
+            email = serializer.validated_data['email']
+            username = serializer.validated_data['username']
+            try:
+                user = CustomUser.objects.filter(token=token).first()
+                if user.username != username and CustomUser.objects.filter(username=username).exists() or user.email != email and CustomUser.objects.filter(
+                        email=email).exists():
+                    return Response({'message': 'User with this login or email already exists'},
+                                    status=status.HTTP_400_BAD_REQUEST)
+                if user.username == username and user.email == email:
+                    return Response({'message': 'Your details are the same!'}, status=status.HTTP_400_BAD_REQUEST)
+                user.email = email
+                user.username = username
+                user.save()
+                return Response({'message': 'User updated successfully', 'new_info': {"id": user.id, "username": user.username, "email": user.email, "balance": user.balance,
+                                 "admin": user.admin}},
+                                status=status.HTTP_200_OK)
+            except AttributeError as e:
+                return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
+        else:
+            return Response({"message": "Invalid data"}, status=status.HTTP_401_UNAUTHORIZED)
+
+
+class UpdateUserAdminApiView(APIView):
+    permission_classes = [AllowAny]
+    parser_classes = [JSONParser]
+
+    def put(self, request):
+        serializer = UpdateUserAdminSerializer(data=request.data)
+        if request.headers.get('Authorization') and serializer.is_valid():
+            token = request.headers['Authorization']
+            email = serializer.validated_data['email']
+            username = serializer.validated_data['username']
+            new_username = serializer.validated_data['new_username']
+            balance = serializer.validated_data['balance']
+            admin = serializer.validated_data['admin']
+            try:
+                user_admin = CustomUser.objects.filter(token=token).first()
+                if user_admin.admin is False and user_admin.system is False:
+                    return Response({"message": "You don't have permission!"}, status=status.HTTP_401_UNAUTHORIZED)
+                user = CustomUser.objects.filter(username=username).first()
+                if user.username != new_username and CustomUser.objects.filter(
+                        username=new_username).exists() or user.email != email and CustomUser.objects.filter(
+                        email=email).exists():
+                    return Response({'message': 'User with this login or email already exists'},
+                                    status=status.HTTP_400_BAD_REQUEST)
+                user.email = email
+                user.username = username
+                user.balance = balance
+                user.admin = admin
+                user.save()
+                return Response({'message': 'User updated successfully',
+                                 'new_info': {"id": user.id, "username": user.username, "email": user.email,
+                                              "balance": user.balance,
+                                              "admin": user.admin}},
+                                status=status.HTTP_200_OK)
+            except AttributeError as e:
+                return Response({"message": "Invalid token"}, status=status.HTTP_401_UNAUTHORIZED)
+        else:
+            return Response({"message": "Invalid data"}, status=status.HTTP_401_UNAUTHORIZED)
