@@ -9,7 +9,11 @@ per-user balances. Built with Django REST Framework; consumed by the
 
 - `POST /login/` and `POST /register/` return a signed JWT access token.
 - Clients send it as `Authorization: Bearer <token>`. Tokens are verified
-  cryptographically and expire (`JWT_ACCESS_DAYS`); nothing is stored per user.
+  cryptographically and expire (`JWT_ACCESS_DAYS`). Each token carries the
+  user's `token_version`; `POST /logout_all/` bumps it and so revokes every
+  token that user holds. Nothing else is stored per token.
+- Money (balances, bets, payouts) is stored as exact decimals with two places,
+  never floats; amounts with more decimals are rejected. JSON carries plain numbers.
 - The games service is a **system user**. For balance changes it sends the
   player's token in `Authorization` and its own token in `X-System-Token`, so a
   player can never call those endpoints directly.
@@ -19,6 +23,7 @@ per-user balances. Built with Django REST Framework; consumed by the
 | Method | Path | Who | Purpose |
 | --- | --- | --- | --- |
 | POST | `/register/`, `/login/` | anyone | create an account / sign in |
+| POST | `/logout_all/` | signed in | revoke all of your tokens (every device) |
 | GET | `/get_user/` | player | the signed-in user |
 | PUT | `/update_user/` | player | change own username and e-mail |
 | GET | `/get_user/<username>` | admin | look up any user |

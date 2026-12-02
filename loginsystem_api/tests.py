@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 from io import StringIO
 
 from django.core.cache import cache
@@ -28,6 +29,34 @@ class AuthTestCase(APITestCase):
 
     def token_for(self, user):
         return str(AccessToken.for_user(user))
+
+
+class TokenRevocationTests(AuthTestCase):
+    def login(self, username='alice'):
+        response = self.client.post('/login/', {'username': username, 'password': PASSWORD}, format='json')
+        return bearer(response.data['token'])
+
+    def test_logout_all_revokes_every_token_of_that_user(self):
+        user = self.make_user('alice')
+        phone, laptop = self.login(), self.login()
+        self.assertEqual(self.client.get('/get_user/', **phone).status_code, 200)
+        self.assertEqual(self.client.post('/logout_all/', **laptop).status_code, 200)
+        for headers in (phone, laptop):
+            self.assertEqual(self.client.get('/get_user/', **headers).status_code, 401)
+        user.refresh_from_db()
+        self.assertEqual(user.token_version, 1)
+
+    def test_signing_in_again_works_after_logout_all(self):
+        self.make_user('alice')
+        self.client.post('/logout_all/', **self.login())
+        self.assertEqual(self.client.get('/get_user/', **self.login()).status_code, 200)
+
+    def test_other_users_keep_their_tokens(self):
+        self.make_user('alice')
+        self.make_user('bob')
+        bob = self.login('bob')
+        self.client.post('/logout_all/', **self.login())
+        self.assertEqual(self.client.get('/get_user/', **bob).status_code, 200)
 
 
 class LoginThrottleTests(AuthTestCase):
@@ -190,6 +219,16 @@ class SystemBalanceTests(AuthTestCase):
         self.assertEqual(self.balance(), 15)
         self.assertEqual(self.post('/add_balance_system/', 12.5).status_code, 200)
         self.assertEqual(self.balance(), 27.5)
+
+    def test_money_is_exact(self):
+        # Ten additions of 0.1 would drift with floats.
+        for _ in range(10):
+            self.post('/add_balance_system/', 0.1)
+        self.assertEqual(self.balance(), Decimal('21.00'))
+
+    def test_amounts_with_more_than_two_decimals_are_rejected(self):
+        self.assertEqual(self.post('/add_balance_system/', 1.005).status_code, 400)
+        self.assertEqual(self.balance(), 20)
 
     def test_cannot_overdraw(self):
         self.assertEqual(self.post('/remove_balance_system/', 25).status_code, 400)

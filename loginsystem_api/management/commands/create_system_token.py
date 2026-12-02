@@ -1,8 +1,7 @@
 from datetime import timedelta
 
 from django.core.management.base import BaseCommand
-from rest_framework_simplejwt.tokens import AccessToken
-
+from loginsystem_api.authentication import issue_token
 from loginsystem_api.models import CustomUser
 
 
@@ -27,6 +26,6 @@ class Command(BaseCommand):
             self.stderr.write(f'User "{username}" exists and is not a system user.')
             return
 
-        token = AccessToken.for_user(user)
+        token = issue_token(user)
         token.set_exp(lifetime=timedelta(days=options['days']))
         self.stdout.write(str(token))

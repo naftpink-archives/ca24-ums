@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
@@ -76,13 +78,13 @@ class UpdateUserSerializer(serializers.Serializer):
 
 
 class BalanceAdminSerializer(serializers.Serializer):
-    balance = serializers.FloatField(min_value=0)
+    balance = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0)
     username = serializers.CharField(min_length=2, max_length=10)
 
 
 class MoneySerializer(serializers.Serializer):
     # Strictly positive: a negative amount would reverse the operation.
-    MONEY = serializers.FloatField(min_value=0.01)
+    MONEY = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
 
 
 class RoundSerializer(serializers.ModelSerializer):
@@ -100,8 +102,8 @@ class RoundSerializer(serializers.ModelSerializer):
 
 class CreateRoundSerializer(serializers.Serializer):
     game = serializers.ChoiceField(choices=[game for game, _ in Round.GAMES])
-    bet = serializers.FloatField(min_value=0.01)
-    payout = serializers.FloatField(min_value=0)
+    bet = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
+    payout = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0)
     result = serializers.IntegerField()
 
 

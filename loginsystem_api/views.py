@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import F
@@ -8,8 +9,8 @@ from rest_framework.parsers import JSONParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework_simplejwt.tokens import AccessToken
 
+from .authentication import issue_token
 from .exceptions import Banned
 from .models import Ban, CustomUser
 from .permissions import IsAdminOrSystem, IsSystemService
@@ -26,7 +27,7 @@ from .serializers import (
     UserSerializer,
 )
 
-STARTING_BALANCE = 10.5
+STARTING_BALANCE = Decimal('10.50')
 
 
 def error_response(serializer, http_status=status.HTTP_400_BAD_REQUEST):
@@ -68,7 +69,7 @@ class LoginAPIView(APIView):
 
         user.last_login = timezone.now()
         user.save(update_fields=['last_login'])
-        return Response({'token': str(AccessToken.for_user(user))})
+        return Response({'token': str(issue_token(user))})
 
 
 class RegisterAPIView(APIView):
@@ -90,7 +91,7 @@ class RegisterAPIView(APIView):
             email=data['email'], username=data['username'],
             password=data['password'], balance=STARTING_BALANCE,
         )
-        return Response({'message': 'User created', 'token': str(AccessToken.for_user(user))},
+        return Response({'message': 'User created', 'token': str(issue_token(user))},
                         status=status.HTTP_201_CREATED)
 
 
@@ -109,6 +110,14 @@ class OtherUserInfoApiView(APIView):
         if user is None:
             return Response({'message': "User doesn't exist"}, status=status.HTTP_404_NOT_FOUND)
         return Response(AdminUserSerializer(user).data)
+
+
+class LogoutAllApiView(APIView):
+    """Revokes every token the user has, on every device, including this one."""
+
+    def post(self, request):
+        CustomUser.objects.filter(pk=request.user.pk).update(token_version=F('token_version') + 1)
+        return Response({'message': 'Signed out everywhere'})
 
 
 class UpdateUserApiView(APIView):

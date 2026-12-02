@@ -32,7 +32,10 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
     id = models.AutoField(primary_key=True)
     email = models.EmailField(unique=True)
     username = models.CharField(max_length=10, unique=True)
-    balance = models.FloatField(default=0)
+    # Exact money: two decimal places, never floats.
+    balance = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    # Bumped to sign the user out everywhere: older tokens stop working.
+    token_version = models.PositiveIntegerField(default=0)
     admin = models.BooleanField(default=False)
     system = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -86,9 +89,9 @@ class Round(models.Model):
     id = models.AutoField(primary_key=True)
     user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='rounds')
     game = models.CharField(max_length=20, choices=GAMES)
-    bet = models.FloatField()
+    bet = models.DecimalField(max_digits=12, decimal_places=2)
     # Total paid out, stake included. Zero on a loss.
-    payout = models.FloatField(default=0)
+    payout = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     # The number the wheel stopped on, or the die roll.
     result = models.IntegerField()
     created_at = models.DateTimeField(auto_now_add=True)

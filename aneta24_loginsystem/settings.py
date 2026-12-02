@@ -77,6 +77,8 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
+    # Money is exact in the database; JSON carries it as a plain number.
+    'COERCE_DECIMAL_TO_STRING': False,
     'EXCEPTION_HANDLER': 'loginsystem_api.exceptions.api_exception_handler',
     'DEFAULT_RENDERER_CLASSES': (
         'rest_framework.renderers.JSONRenderer',

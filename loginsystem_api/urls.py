@@ -12,6 +12,7 @@ from .views import (
     BanRevokeApiView,
     HelloApiView,
     LoginAPIView,
+    LogoutAllApiView,
     ManageBalanceView,
     OtherUserInfoApiView,
     RegisterAPIView,
@@ -23,6 +24,7 @@ from .views import (
 urlpatterns = [
     path('hello/', HelloApiView.as_view(), name='hello'),
     path('login/', LoginAPIView.as_view(), name='login'),
+    path('logout_all/', LogoutAllApiView.as_view(), name='logout_all'),
     path('register/', RegisterAPIView.as_view(), name='register'),
     path('get_user/', UserInfoApiView.as_view(), name='get_user'),
     path('get_user/<str:username>', OtherUserInfoApiView.as_view(), name='get_other_user'),
