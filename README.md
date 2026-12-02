@@ -1,19 +1,36 @@
 # Casino Aneta24 — Login System
 
-User management API for **Casino Aneta24**: registration, JWT authentication and
-per-user balance handling. Built with Django REST Framework; consumed by the
+User-management API for **Casino Aneta24**: registration, JWT authentication and
+per-user balances. Built with Django REST Framework; consumed by the
 [front-end](https://github.com/naftpink-archives/ca24-frontend) and the
 [games service](https://github.com/naftpink-archives/ca24-egs).
 
-## Features
+## How authentication works
 
-- Register / login with JWT access and refresh tokens (SimpleJWT)
-- User info endpoint (timestamps returned as UNIX time)
-- Balance manager with system-level endpoints used by the games service
-- User management and update-info views
-- Guards such as minimum username length and a blocked `SYSTEM` account
+- `POST /login/` and `POST /register/` return a signed JWT access token.
+- Clients send it as `Authorization: Bearer <token>`. Tokens are verified
+  cryptographically and expire (`JWT_ACCESS_DAYS`); nothing is stored per user.
+- The games service is a **system user**. For balance changes it sends the
+  player's token in `Authorization` and its own token in `X-System-Token`, so a
+  player can never call those endpoints directly.
+
+## Endpoints
+
+| Method | Path | Who | Purpose |
+| --- | --- | --- | --- |
+| POST | `/register/`, `/login/` | anyone | create an account / sign in |
+| GET | `/get_user/` | player | the signed-in user |
+| PUT | `/update_user/` | player | change own username and e-mail |
+| GET | `/get_user/<username>` | admin | look up any user |
+| POST | `/manage_balance/` | admin | set a user's balance |
+| POST | `/remove_balance_system/`, `/add_balance_system/` | games service | debit / credit a player (`{"MONEY": n}`, `n > 0`) |
+
+Balance changes run in a transaction with a row lock, so concurrent bets cannot
+spend the same coins twice.
 
 ## Getting started
+
+Requires Python 3.12+.
 
 ```bash
 python -m venv .venv
@@ -21,6 +38,13 @@ source .venv/bin/activate        # Windows: .venv/Scripts/activate
 pip install -r requirements.txt
 python manage.py migrate
 python manage.py runserver       # http://127.0.0.1:8000
+python manage.py test            # run the test suite
+```
+
+### Connect the games service
+
+```bash
+python manage.py create_system_token          # prints a token for SYSTEM_TOKEN
 ```
 
 ## Configuration
@@ -32,3 +56,5 @@ Settings come from environment variables (see `.env.example`):
 | `DJANGO_DEBUG` | `true` | set to `false` in production |
 | `DJANGO_SECRET_KEY` | dev-only key | **required** when debug is off; also signs JWTs |
 | `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost` | comma-separated host list |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | browser origins allowed to call the API |
+| `JWT_ACCESS_DAYS` | `7` | login token lifetime |
