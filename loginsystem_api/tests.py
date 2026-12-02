@@ -1,11 +1,12 @@
 from datetime import timedelta
+from io import StringIO
 
 from django.core.management import call_command
-from io import StringIO
+from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import AccessToken
 
-from .models import CustomUser
+from .models import Ban, CustomUser
 
 PASSWORD = 'correct-horse-battery'
 
@@ -180,3 +181,89 @@ class SystemBalanceTests(AuthTestCase):
 
     def test_the_player_must_be_authenticated_too(self):
         self.assertEqual(self.post('/add_balance_system/', 1, auth=False).status_code, 401)
+
+
+class BanTests(AuthTestCase):
+    def setUp(self):
+        self.admin = self.make_user('boss', admin=True)
+        self.admin_auth = bearer(self.token_for(self.admin))
+        self.player = self.make_user('alice', balance=20)
+        self.player_auth = bearer(self.token_for(self.player))
+
+    def ban(self, username='alice', **extra):
+        body = {'username': username, 'reason': 'cheating', **extra}
+        return self.client.post('/bans/', body, format='json', **self.admin_auth)
+
+    def test_only_admins_can_manage_bans(self):
+        body = {'username': 'boss', 'reason': 'nope'}
+        self.assertEqual(self.client.post('/bans/', body, format='json', **self.player_auth).status_code, 403)
+        self.assertEqual(self.client.get('/bans/', **self.player_auth).status_code, 403)
+
+    def test_a_banned_player_cannot_log_in(self):
+        self.assertEqual(self.ban().status_code, 201)
+        response = self.client.post('/login/', {'username': 'alice', 'password': PASSWORD})
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(response.data['banned'])
+        self.assertIn('cheating', response.data['message'])
+
+    def test_a_wrong_password_does_not_reveal_a_ban(self):
+        self.ban()
+        response = self.client.post('/login/', {'username': 'alice', 'password': 'wrong-wrong'})
+        self.assertEqual(response.status_code, 401)
+
+    def test_an_existing_session_stops_working_immediately(self):
+        self.assertEqual(self.client.get('/get_user/', **self.player_auth).status_code, 200)
+        self.ban()
+        response = self.client.get('/get_user/', **self.player_auth)
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(response.data['banned'])
+        self.assertEqual(response.data['ban']['reason'], 'cheating')
+
+    def test_a_banned_player_cannot_be_debited_by_the_games_service(self):
+        out = StringIO()
+        call_command('create_system_token', stdout=out)
+        self.ban()
+        response = self.client.post(
+            '/remove_balance_system/', {'MONEY': 5}, format='json',
+            HTTP_X_SYSTEM_TOKEN=out.getvalue().strip(), **self.player_auth,
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(CustomUser.objects.get(pk=self.player.pk).balance, 20)
+
+    def test_a_timed_ban_ends_by_itself(self):
+        self.ban(duration_hours=1)
+        self.assertEqual(self.client.get('/get_user/', **self.player_auth).status_code, 403)
+        Ban.objects.update(expires=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(self.client.get('/get_user/', **self.player_auth).status_code, 200)
+
+    def test_lifting_a_ban_restores_access_and_keeps_the_record(self):
+        ban_id = self.ban().data['ban']['id']
+        self.assertEqual(self.client.delete(f'/bans/{ban_id}/', **self.admin_auth).status_code, 200)
+        self.assertEqual(self.client.get('/get_user/', **self.player_auth).status_code, 200)
+        self.assertEqual(Ban.objects.count(), 1)
+        self.assertEqual(Ban.objects.get().revoked_by, self.admin)
+        # Lifting twice is an error: there is nothing active left.
+        self.assertEqual(self.client.delete(f'/bans/{ban_id}/', **self.admin_auth).status_code, 404)
+
+    def test_admins_and_yourself_cannot_be_banned(self):
+        self.assertEqual(self.ban('boss').status_code, 400)
+        other_admin = self.make_user('boss2', admin=True)
+        self.assertEqual(self.ban(other_admin.username).status_code, 400)
+
+    def test_banning_twice_is_rejected_and_unknown_users_404(self):
+        self.assertEqual(self.ban().status_code, 201)
+        self.assertEqual(self.ban().status_code, 400)
+        self.assertEqual(self.ban('ghost').status_code, 404)
+
+    def test_the_list_shows_only_active_bans_and_lookups_include_the_ban(self):
+        self.make_user('bob')
+        self.ban('alice')
+        ban_id = self.ban('bob').data['ban']['id']
+        self.client.delete(f'/bans/{ban_id}/', **self.admin_auth)
+
+        listing = self.client.get('/bans/', **self.admin_auth)
+        self.assertEqual([entry['username'] for entry in listing.data], ['alice'])
+
+        lookup = self.client.get('/get_user/alice', **self.admin_auth)
+        self.assertEqual(lookup.data['ban']['reason'], 'cheating')
+        self.assertIsNone(self.client.get('/get_user/bob', **self.admin_auth).data['ban'])

@@ -2,6 +2,8 @@ from django.urls import path
 
 from .views import (
     AddBalanceSystemApiView,
+    BanListCreateApiView,
+    BanRevokeApiView,
     HelloApiView,
     LoginAPIView,
     ManageBalanceView,
@@ -20,6 +22,8 @@ urlpatterns = [
     path('get_user/<str:username>', OtherUserInfoApiView.as_view(), name='get_other_user'),
     path('update_user/', UpdateUserApiView.as_view(), name='update_user'),
     path('manage_balance/', ManageBalanceView.as_view(), name='manage_balance'),
+    path('bans/', BanListCreateApiView.as_view(), name='bans'),
+    path('bans/<int:ban_id>/', BanRevokeApiView.as_view(), name='ban_revoke'),
     path('remove_balance_system/', RemoveBalanceSystemApiView.as_view(), name='remove_balance_system'),
     path('add_balance_system/', AddBalanceSystemApiView.as_view(), name='add_balance_system'),
 ]

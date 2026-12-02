@@ -1,6 +1,8 @@
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.db import models
+from django.db.models import Q
+from django.utils import timezone
 
 
 class CustomUserManager(BaseUserManager):
@@ -46,21 +48,32 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
     def is_admin_or_system(self):
         return self.admin or self.system
 
+    def get_active_ban(self):
+        """The ban currently in force for this user, if any."""
+        return Ban.objects.active().filter(user=self).order_by('-created_at').first()
 
-class BanManager(models.Manager):
-    def create_ban(self, user, banned_by, expires, reason):
-        ban = self.model(user=user, banned_by=banned_by, expires=expires, reason=reason)
-        ban.save(using=self._db)
-        return ban
+
+class BanQuerySet(models.QuerySet):
+    def active(self):
+        """Bans that have not been lifted and have not expired."""
+        return self.filter(revoked_at__isnull=True).filter(
+            Q(expires__isnull=True) | Q(expires__gt=timezone.now())
+        )
 
 
 class Ban(models.Model):
     id = models.AutoField(primary_key=True)
-    user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='banned_user')
-    banned_by = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='banned_by')
+    user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='bans')
+    banned_by = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='bans_issued')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    # None means the ban never expires.
     expires = models.DateTimeField(null=True, blank=True)
-    reason = models.CharField(max_length=30)
+    reason = models.CharField(max_length=200)
+    # Lifting a ban keeps the record for the history.
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        CustomUser, on_delete=models.SET_NULL, null=True, blank=True, related_name='bans_revoked',
+    )
 
-    objects = BanManager()
+    objects = BanQuerySet.as_manager()

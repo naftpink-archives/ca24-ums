@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
@@ -8,10 +10,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import AccessToken
 
-from .models import CustomUser
+from .exceptions import Banned
+from .models import Ban, CustomUser
 from .permissions import IsAdminOrSystem, IsSystemService
 from .serializers import (
+    AdminUserSerializer,
     BalanceAdminSerializer,
+    BanSerializer,
+    CreateBanSerializer,
     LoginSerializer,
     MoneySerializer,
     RegisterSerializer,
@@ -50,6 +56,11 @@ class LoginAPIView(APIView):
         # Same answer for "no such user" and "wrong password": do not reveal which.
         if user is None or not user.check_password(data['password']):
             return Response({'message': 'Invalid credentials'}, status=status.HTTP_401_UNAUTHORIZED)
+
+        # Checked after the password so a stranger cannot probe who is banned.
+        ban = user.get_active_ban()
+        if ban is not None:
+            raise Banned(ban)
 
         user.last_login = timezone.now()
         user.save(update_fields=['last_login'])
@@ -93,7 +104,7 @@ class OtherUserInfoApiView(APIView):
         user = CustomUser.objects.filter(username=username).first()
         if user is None:
             return Response({'message': "User doesn't exist"}, status=status.HTTP_404_NOT_FOUND)
-        return Response(UserSerializer(user).data)
+        return Response(AdminUserSerializer(user).data)
 
 
 class UpdateUserApiView(APIView):
@@ -175,3 +186,53 @@ class AddBalanceSystemApiView(SystemBalanceView):
         user.balance = F('balance') + money
         user.save(update_fields=['balance', 'updated_at'])
         return Response({'message': 'Successfully added balance'})
+
+
+class BanListCreateApiView(APIView):
+    """Admins list active bans and ban players."""
+    permission_classes = [IsAdminOrSystem]
+    parser_classes = [JSONParser]
+
+    def get(self, request):
+        bans = Ban.objects.active().select_related('user', 'banned_by').order_by('-created_at')
+        return Response(BanSerializer(bans, many=True).data)
+
+    def post(self, request):
+        serializer = CreateBanSerializer(data=request.data)
+        if not serializer.is_valid():
+            return error_response(serializer)
+
+        data = serializer.validated_data
+        target = CustomUser.objects.filter(username=data['username']).first()
+        if target is None:
+            return Response({'message': "User doesn't exist"}, status=status.HTTP_404_NOT_FOUND)
+        if target.pk == request.user.pk:
+            return Response({'message': "You can't ban yourself"}, status=status.HTTP_400_BAD_REQUEST)
+        if target.is_admin_or_system:
+            return Response({'message': "Admins can't be banned"}, status=status.HTTP_400_BAD_REQUEST)
+        if target.get_active_ban() is not None:
+            return Response({'message': 'User is already banned'}, status=status.HTTP_400_BAD_REQUEST)
+
+        hours = data.get('duration_hours')
+        ban = Ban.objects.create(
+            user=target,
+            banned_by=request.user,
+            reason=data['reason'],
+            expires=timezone.now() + timedelta(hours=hours) if hours else None,
+        )
+        return Response({'message': 'User has been banned', 'ban': BanSerializer(ban).data},
+                        status=status.HTTP_201_CREATED)
+
+
+class BanRevokeApiView(APIView):
+    """Lift a ban early. The record is kept for the history."""
+    permission_classes = [IsAdminOrSystem]
+
+    def delete(self, request, ban_id):
+        ban = Ban.objects.active().filter(pk=ban_id).first()
+        if ban is None:
+            return Response({'message': 'No active ban with this id'}, status=status.HTTP_404_NOT_FOUND)
+        ban.revoked_at = timezone.now()
+        ban.revoked_by = request.user
+        ban.save(update_fields=['revoked_at', 'revoked_by', 'updated_at'])
+        return Response({'message': 'Ban lifted'})

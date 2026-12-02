@@ -1,7 +1,7 @@
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
-from .models import CustomUser
+from .models import Ban, CustomUser
 
 
 class LoginSerializer(serializers.Serializer):
@@ -39,6 +39,37 @@ class UserSerializer(serializers.ModelSerializer):
         return user.updated_at.timestamp()
 
 
+class BanSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source='user.username', read_only=True)
+    banned_by = serializers.CharField(source='banned_by.username', read_only=True)
+    created_at = serializers.SerializerMethodField()
+    expires = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Ban
+        fields = ['id', 'username', 'reason', 'banned_by', 'created_at', 'expires']
+        read_only_fields = fields
+
+    def get_created_at(self, ban):
+        return ban.created_at.timestamp()
+
+    def get_expires(self, ban):
+        return ban.expires.timestamp() if ban.expires else None
+
+
+class AdminUserSerializer(UserSerializer):
+    """What admins see about a user: the public fields plus any active ban."""
+    ban = serializers.SerializerMethodField()
+
+    class Meta(UserSerializer.Meta):
+        fields = UserSerializer.Meta.fields + ['ban']
+        read_only_fields = fields
+
+    def get_ban(self, user):
+        ban = user.get_active_ban()
+        return None if ban is None else BanSerializer(ban).data
+
+
 class UpdateUserSerializer(serializers.Serializer):
     username = serializers.CharField(min_length=2, max_length=10)
     email = serializers.EmailField()
@@ -52,3 +83,10 @@ class BalanceAdminSerializer(serializers.Serializer):
 class MoneySerializer(serializers.Serializer):
     # Strictly positive: a negative amount would reverse the operation.
     MONEY = serializers.FloatField(min_value=0.01)
+
+
+class CreateBanSerializer(serializers.Serializer):
+    username = serializers.CharField(min_length=2, max_length=10)
+    reason = serializers.CharField(min_length=3, max_length=200)
+    # Hours until the ban ends; leave out for a permanent ban.
+    duration_hours = serializers.IntegerField(min_value=1, max_value=24 * 365, required=False)
