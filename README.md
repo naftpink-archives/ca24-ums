@@ -25,6 +25,10 @@ per-user balances. Built with Django REST Framework; consumed by the
 | POST | `/manage_balance/` | admin | set a user's balance |
 | GET, POST | `/bans/` | admin | list active bans / ban a player (`username`, `reason`, optional `duration_hours`) |
 | DELETE | `/bans/<id>/` | admin | lift a ban early (the record is kept) |
+| GET | `/rounds/`, `/stats/` | player; admins may add `?username=` | recent rounds (`?limit=`, max 100) / lifetime totals |
+| POST | `/rounds/` | games service | record a played round for the player |
+| GET | `/users/` | admin | search and paginate users (`?search=&page=&page_size=`) |
+| GET | `/overview/` | admin | headline numbers: users, bans, wagered, paid out, house profit |
 | POST | `/remove_balance_system/`, `/add_balance_system/` | games service | debit / credit a player (`{"MONEY": n}`, `n > 0`) |
 
 ## Bans
