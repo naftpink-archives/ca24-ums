@@ -23,7 +23,18 @@ per-user balances. Built with Django REST Framework; consumed by the
 | PUT | `/update_user/` | player | change own username and e-mail |
 | GET | `/get_user/<username>` | admin | look up any user |
 | POST | `/manage_balance/` | admin | set a user's balance |
+| GET, POST | `/bans/` | admin | list active bans / ban a player (`username`, `reason`, optional `duration_hours`) |
+| DELETE | `/bans/<id>/` | admin | lift a ban early (the record is kept) |
 | POST | `/remove_balance_system/`, `/add_balance_system/` | games service | debit / credit a player (`{"MONEY": n}`, `n > 0`) |
+
+## Bans
+
+An active ban (not lifted, not expired) is enforced on every authenticated
+request, so a banned player's existing session stops working at once and the
+games service cannot take their bets. Login is refused too, after the password
+check so nobody can probe who is banned. Refusals are `403` with
+`{ "message", "banned": true, "ban": { reason, expires, ... } }`. Admins and the
+system account cannot be banned, and nobody can ban themselves.
 
 Balance changes run in a transaction with a row lock, so concurrent bets cannot
 spend the same coins twice.
