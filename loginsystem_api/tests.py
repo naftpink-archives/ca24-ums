@@ -1,6 +1,7 @@
 from datetime import timedelta
 from io import StringIO
 
+from django.core.cache import cache
 from django.core.management import call_command
 from django.utils import timezone
 from rest_framework.test import APITestCase
@@ -16,6 +17,9 @@ def bearer(token):
 
 
 class AuthTestCase(APITestCase):
+    def setUp(self):
+        cache.clear()
+
     def make_user(self, username='alice', balance=0, **extra):
         return CustomUser.objects.create_user(
             email=f'{username}@example.com', username=username, password=PASSWORD,
@@ -24,6 +28,41 @@ class AuthTestCase(APITestCase):
 
     def token_for(self, user):
         return str(AccessToken.for_user(user))
+
+
+class LoginThrottleTests(AuthTestCase):
+    def attempt(self, username, password):
+        return self.client.post('/login/', {'username': username, 'password': password}, format='json')
+
+    def test_locks_an_account_after_too_many_failures(self):
+        self.make_user('alice')
+        for _ in range(5):
+            self.assertEqual(self.attempt('alice', 'wrong').status_code, 401)
+        # Even the right password is refused while locked out.
+        response = self.attempt('alice', PASSWORD)
+        self.assertEqual(response.status_code, 429)
+        self.assertIn('message', response.data)
+
+    def test_other_accounts_are_not_affected(self):
+        self.make_user('alice')
+        self.make_user('bob')
+        for _ in range(5):
+            self.attempt('alice', 'wrong')
+        self.assertEqual(self.attempt('bob', PASSWORD).status_code, 200)
+
+    def test_a_successful_login_resets_the_count(self):
+        self.make_user('alice')
+        for _ in range(4):
+            self.attempt('alice', 'wrong')
+        self.assertEqual(self.attempt('alice', PASSWORD).status_code, 200)
+        for _ in range(4):
+            self.attempt('alice', 'wrong')
+        self.assertEqual(self.attempt('alice', PASSWORD).status_code, 200)
+
+    def test_unknown_usernames_are_counted_too(self):
+        for _ in range(5):
+            self.attempt('ghost', 'wrong')
+        self.assertEqual(self.attempt('ghost', 'wrong').status_code, 429)
 
 
 class RegisterLoginTests(AuthTestCase):

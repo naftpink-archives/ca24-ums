@@ -13,6 +13,7 @@ from rest_framework_simplejwt.tokens import AccessToken
 from .exceptions import Banned
 from .models import Ban, CustomUser
 from .permissions import IsAdminOrSystem, IsSystemService
+from .throttling import check_login_allowed, clear_login_failures, record_login_failure
 from .serializers import (
     AdminUserSerializer,
     BalanceAdminSerializer,
@@ -52,10 +53,13 @@ class LoginAPIView(APIView):
             return error_response(serializer)
 
         data = serializer.validated_data
+        check_login_allowed(request, data['username'])
         user = CustomUser.objects.filter(username=data['username'], system=False).first()
         # Same answer for "no such user" and "wrong password": do not reveal which.
         if user is None or not user.check_password(data['password']):
+            record_login_failure(request, data['username'])
             return Response({'message': 'Invalid credentials'}, status=status.HTTP_401_UNAUTHORIZED)
+        clear_login_failures(request, data['username'])
 
         # Checked after the password so a stranger cannot probe who is banned.
         ban = user.get_active_ban()

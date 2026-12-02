@@ -65,6 +65,11 @@ CORS_ALLOWED_ORIGINS = [
     if origin.strip()
 ]
 
+# Failed logins before the account (or the address) is locked out, and for how long.
+LOGIN_MAX_FAILURES = int(os.environ.get('LOGIN_MAX_FAILURES', '5'))
+LOGIN_MAX_FAILURES_PER_IP = int(os.environ.get('LOGIN_MAX_FAILURES_PER_IP', '30'))
+LOGIN_LOCKOUT_SECONDS = int(os.environ.get('LOGIN_LOCKOUT_SECONDS', '900'))
+
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'loginsystem_api.authentication.BanAwareJWTAuthentication',

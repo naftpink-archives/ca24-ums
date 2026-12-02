@@ -73,3 +73,6 @@ Settings come from environment variables (see `.env.example`):
 | `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost` | comma-separated host list |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | browser origins allowed to call the API |
 | `JWT_ACCESS_DAYS` | `7` | login token lifetime |
+| `LOGIN_MAX_FAILURES` | `5` | failed logins per username before a lockout |
+| `LOGIN_MAX_FAILURES_PER_IP` | `30` | failed logins per address before a lockout |
+| `LOGIN_LOCKOUT_SECONDS` | `900` | how long a lockout lasts (counted from the first failure) |
