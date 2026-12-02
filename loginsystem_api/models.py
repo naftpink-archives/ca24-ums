@@ -1,7 +1,6 @@
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.db import models
-from rest_framework_simplejwt.tokens import RefreshToken
 
 
 class CustomUserManager(BaseUserManager):
@@ -20,11 +19,10 @@ class CustomUserManager(BaseUserManager):
             raise ValueError('A password must be set for the superuser')
         return self.create_user(email, username, password, **extra_fields)
 
-    def create_system(self, email, username, password, **extra_fields):
+    def create_system(self, email, username, password=None, **extra_fields):
+        """A service account (e.g. the games service). It cannot log in."""
         extra_fields.setdefault('admin', True)
         extra_fields.setdefault('system', True)
-        if password is None:
-            raise ValueError('A password must be set for the system')
         return self.create_user(email, username, password, **extra_fields)
 
 
@@ -32,7 +30,6 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
     id = models.AutoField(primary_key=True)
     email = models.EmailField(unique=True)
     username = models.CharField(max_length=10, unique=True)
-    token = models.TextField(blank=True, null=True)
     balance = models.FloatField(default=0)
     admin = models.BooleanField(default=False)
     system = models.BooleanField(default=False)
@@ -45,10 +42,9 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['username']
 
-    def save(self, *args, **kwargs):
-        if not self.token:
-            self.token = str(RefreshToken.for_user(self).access_token)
-        super().save()
+    @property
+    def is_admin_or_system(self):
+        return self.admin or self.system
 
 
 class BanManager(models.Manager):
