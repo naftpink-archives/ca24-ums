@@ -1,7 +1,7 @@
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
-from .models import Ban, CustomUser
+from .models import Ban, CustomUser, Round
 
 
 class LoginSerializer(serializers.Serializer):
@@ -83,6 +83,26 @@ class BalanceAdminSerializer(serializers.Serializer):
 class MoneySerializer(serializers.Serializer):
     # Strictly positive: a negative amount would reverse the operation.
     MONEY = serializers.FloatField(min_value=0.01)
+
+
+class RoundSerializer(serializers.ModelSerializer):
+    created_at = serializers.SerializerMethodField()
+    won = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = Round
+        fields = ['id', 'game', 'bet', 'payout', 'result', 'won', 'created_at']
+        read_only_fields = fields
+
+    def get_created_at(self, round_):
+        return round_.created_at.timestamp()
+
+
+class CreateRoundSerializer(serializers.Serializer):
+    game = serializers.ChoiceField(choices=[game for game, _ in Round.GAMES])
+    bet = serializers.FloatField(min_value=0.01)
+    payout = serializers.FloatField(min_value=0)
+    result = serializers.IntegerField()
 
 
 class CreateBanSerializer(serializers.Serializer):

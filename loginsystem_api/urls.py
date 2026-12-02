@@ -1,5 +1,11 @@
 from django.urls import path
 
+from .dashboard_views import (
+    OverviewApiView,
+    RoundListCreateApiView,
+    StatsApiView,
+    UserListApiView,
+)
 from .views import (
     AddBalanceSystemApiView,
     BanListCreateApiView,
@@ -24,6 +30,10 @@ urlpatterns = [
     path('manage_balance/', ManageBalanceView.as_view(), name='manage_balance'),
     path('bans/', BanListCreateApiView.as_view(), name='bans'),
     path('bans/<int:ban_id>/', BanRevokeApiView.as_view(), name='ban_revoke'),
+    path('rounds/', RoundListCreateApiView.as_view(), name='rounds'),
+    path('stats/', StatsApiView.as_view(), name='stats'),
+    path('users/', UserListApiView.as_view(), name='users'),
+    path('overview/', OverviewApiView.as_view(), name='overview'),
     path('remove_balance_system/', RemoveBalanceSystemApiView.as_view(), name='remove_balance_system'),
     path('add_balance_system/', AddBalanceSystemApiView.as_view(), name='add_balance_system'),
 ]

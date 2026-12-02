@@ -77,3 +77,25 @@ class Ban(models.Model):
     )
 
     objects = BanQuerySet.as_manager()
+
+
+class Round(models.Model):
+    """One played round of a game. Recorded by the games service."""
+    GAMES = [('roulette', 'Roulette'), ('hash_dice', 'Hash Dice')]
+
+    id = models.AutoField(primary_key=True)
+    user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='rounds')
+    game = models.CharField(max_length=20, choices=GAMES)
+    bet = models.FloatField()
+    # Total paid out, stake included. Zero on a loss.
+    payout = models.FloatField(default=0)
+    # The number the wheel stopped on, or the die roll.
+    result = models.IntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['user', '-created_at'])]
+
+    @property
+    def won(self):
+        return self.payout > 0

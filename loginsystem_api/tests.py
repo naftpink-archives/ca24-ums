@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import AccessToken
 
-from .models import Ban, CustomUser
+from .models import Ban, CustomUser, Round
 
 PASSWORD = 'correct-horse-battery'
 
@@ -267,3 +267,99 @@ class BanTests(AuthTestCase):
         lookup = self.client.get('/get_user/alice', **self.admin_auth)
         self.assertEqual(lookup.data['ban']['reason'], 'cheating')
         self.assertIsNone(self.client.get('/get_user/bob', **self.admin_auth).data['ban'])
+
+
+class DashboardTests(AuthTestCase):
+    def setUp(self):
+        self.admin = self.make_user('boss', admin=True)
+        self.admin_auth = bearer(self.token_for(self.admin))
+        self.player = self.make_user('alice', balance=20)
+        self.player_auth = bearer(self.token_for(self.player))
+        out = StringIO()
+        call_command('create_system_token', stdout=out)
+        self.system_token = out.getvalue().strip()
+
+    def record(self, game='roulette', bet=5, payout=0, result=7, auth=None, system=True):
+        headers = dict(auth or self.player_auth)
+        if system:
+            headers['HTTP_X_SYSTEM_TOKEN'] = self.system_token
+        return self.client.post(
+            '/rounds/', {'game': game, 'bet': bet, 'payout': payout, 'result': result},
+            format='json', **headers,
+        )
+
+    def test_only_the_games_service_can_record_rounds(self):
+        self.assertEqual(self.record().status_code, 201)
+        self.assertEqual(self.record(system=False).status_code, 403)
+        self.assertEqual(Round.objects.count(), 1)
+
+    def test_recorded_rounds_are_validated(self):
+        self.assertEqual(self.record(game='poker').status_code, 400)
+        self.assertEqual(self.record(bet=-1).status_code, 400)
+        self.assertEqual(self.record(payout=-1).status_code, 400)
+
+    def test_a_player_sees_their_own_rounds_newest_first(self):
+        self.record(result=1)
+        self.record(result=2, payout=10)
+        rounds = self.client.get('/rounds/', **self.player_auth).data
+        self.assertEqual([r['result'] for r in rounds], [2, 1])
+        self.assertEqual([r['won'] for r in rounds], [True, False])
+
+    def test_the_limit_is_respected_and_bounded(self):
+        for result in range(5):
+            self.record(result=result)
+        self.assertEqual(len(self.client.get('/rounds/?limit=2', **self.player_auth).data), 2)
+        self.assertEqual(len(self.client.get('/rounds/?limit=abc', **self.player_auth).data), 5)
+
+    def test_players_cannot_read_other_players_data_but_admins_can(self):
+        bob = self.make_user('bob')
+        self.record(auth=bearer(self.token_for(bob)))
+        self.assertEqual(self.client.get('/rounds/?username=bob', **self.player_auth).status_code, 403)
+        self.assertEqual(self.client.get('/stats/?username=bob', **self.player_auth).status_code, 403)
+        self.assertEqual(len(self.client.get('/rounds/?username=bob', **self.admin_auth).data), 1)
+        self.assertEqual(self.client.get('/rounds/?username=ghost', **self.admin_auth).status_code, 404)
+
+    def test_stats_add_up(self):
+        self.record(bet=5, payout=0)
+        self.record(bet=5, payout=10)
+        self.record(bet=10, payout=0)
+        stats = self.client.get('/stats/', **self.player_auth).data
+        self.assertEqual(stats, {'rounds': 3, 'wins': 1, 'wagered': 20, 'paid_out': 10})
+
+    def test_stats_for_a_player_with_no_rounds_are_zero(self):
+        stats = self.client.get('/stats/', **self.player_auth).data
+        self.assertEqual(stats, {'rounds': 0, 'wins': 0, 'wagered': 0, 'paid_out': 0})
+
+    def test_the_user_list_is_admin_only_searchable_and_paginated(self):
+        for name in ('bob', 'bobby', 'carol'):
+            self.make_user(name)
+        self.assertEqual(self.client.get('/users/', **self.player_auth).status_code, 403)
+
+        found = self.client.get('/users/?search=bob', **self.admin_auth).data
+        self.assertEqual(sorted(u['username'] for u in found['results']), ['bob', 'bobby'])
+        self.assertEqual(found['count'], 2)
+
+        page = self.client.get('/users/?page_size=2&page=2', **self.admin_auth).data
+        self.assertEqual((page['page'], page['pages'], len(page['results'])), (2, 3, 2))
+
+    def test_the_user_list_hides_system_accounts_and_shows_bans(self):
+        self.client.post('/bans/', {'username': 'alice', 'reason': 'testing'}, format='json', **self.admin_auth)
+        usernames = {u['username']: u for u in self.client.get('/users/', **self.admin_auth).data['results']}
+        self.assertNotIn('system', usernames)
+        self.assertEqual(usernames['alice']['ban']['reason'], 'testing')
+
+    def test_the_overview_adds_up_and_is_admin_only(self):
+        self.assertEqual(self.client.get('/overview/', **self.player_auth).status_code, 403)
+        self.record(bet=5, payout=0)
+        self.record(bet=10, payout=20)
+        old = Round.objects.create(user=self.player, game='roulette', bet=100, payout=0, result=0)
+        Round.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=2))
+        self.client.post('/bans/', {'username': 'alice', 'reason': 'testing'}, format='json', **self.admin_auth)
+
+        overview = self.client.get('/overview/', **self.admin_auth).data
+        self.assertEqual(overview['users'], 2)
+        self.assertEqual(overview['active_bans'], 1)
+        self.assertEqual(overview['last_24h']['rounds'], 2)
+        self.assertEqual(overview['last_24h']['house_profit'], -5)
+        self.assertEqual(overview['total']['rounds'], 3)
+        self.assertEqual(overview['total']['house_profit'], 95)
