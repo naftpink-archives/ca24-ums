@@ -172,5 +172,11 @@ class SystemBalanceTests(AuthTestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.balance(), 20)
 
+    def test_errors_use_the_message_format(self):
+        response = self.post('/add_balance_system/', 1, system=False)
+        self.assertEqual(response.data, {'message': 'A valid system token is required'})
+        unauthenticated = self.client.get('/get_user/')
+        self.assertIn('message', unauthenticated.data)
+
     def test_the_player_must_be_authenticated_too(self):
         self.assertEqual(self.post('/add_balance_system/', 1, auth=False).status_code, 401)
